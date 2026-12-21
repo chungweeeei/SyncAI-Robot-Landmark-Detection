@@ -74,6 +74,7 @@ struct Selection
   MarkerPose pose;        // the IPPE solution, or its LM refinement near the marker
   bool ambiguous{false};  // two valid solutions the image could not tell apart
   bool gated{false};      // dropped by the gate: do not use the pose
+  bool refined{false};    // pose is the LM-refined one (what the tests see of the refine zone)
   Choice choice{Choice::Single};
 };
 
