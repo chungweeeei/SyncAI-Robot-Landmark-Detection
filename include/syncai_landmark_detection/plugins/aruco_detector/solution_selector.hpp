@@ -60,7 +60,7 @@ struct SelectorParams
   double gate_reset_sec{0.5};
 };
 
-/** @brief How the published solution was picked, for the log. */
+/** @brief How the published solution was picked, for ArucoDetector's log. */
 enum class Choice {
   Single,    // one solution, or one left after the geometry check
   Decisive,  // the image told the two apart by reprojection error
@@ -74,7 +74,7 @@ struct Selection
   MarkerPose pose;        // the IPPE solution, or its LM refinement near the marker
   bool ambiguous{false};  // two valid solutions the image could not tell apart
   bool gated{false};      // dropped by the gate: do not use the pose
-  bool refined{false};    // pose is the LM-refined one
+  bool refined{false};    // pose is the LM-refined one (what the tests see of the refine zone)
   Choice choice{Choice::Single};
 };
 

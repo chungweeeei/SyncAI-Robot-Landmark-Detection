@@ -37,7 +37,6 @@ class LandmarkDetectorServer : public rclcpp::Node
 {
 public:
   explicit LandmarkDetectorServer(const rclcpp::NodeOptions & options = rclcpp::NodeOptions());
-  ~LandmarkDetectorServer() override;
 
   /** @brief Load the plugins and the registry, start the service. Exits on a bad config. */
   void configure();

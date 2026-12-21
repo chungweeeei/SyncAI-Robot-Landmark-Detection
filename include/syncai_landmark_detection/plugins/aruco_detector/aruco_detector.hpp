@@ -70,6 +70,8 @@ private:
     std::optional<cv::Rect> last_box;  // the marker's bounding box in the last frame
     std::optional<Sighting> latest;
     uint16_t consecutive{0};
+    // How the last solution was picked; logged when it changes.
+    std::optional<aruco::Choice> choice;
     // Why the last frame gave no sighting; empty when it gave one.
     std::string miss;
   };
@@ -132,9 +134,6 @@ private:
   std::optional<rclcpp::Time> last_frame_at_;  // node clock, on arrival
   std::string frame_error_;  // why the last frame could not be used; empty when it could
   camera_exposure::ExposurePolicy exposure_policy_;
-  // This activation writes the exposure: the feeder answered at activate()
-  // and has kept answering.
-  bool exposure_running_{false};
 };
 
 }  // namespace syncai_landmark_detection

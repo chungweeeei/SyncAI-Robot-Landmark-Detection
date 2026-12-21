@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <stdexcept>
 
 #include "syncai_landmark_detection/node_utils.hpp"
 #include "tf2/LinearMath/Matrix3x3.h"
@@ -38,13 +37,6 @@ LandmarkDetectorServer::LandmarkDetectorServer(const rclcpp::NodeOptions & optio
         this, default_ids_[i] + ".plugin", rclcpp::ParameterValue(default_types_[i]));
     }
   }
-}
-
-LandmarkDetectorServer::~LandmarkDetectorServer()
-{
-  standby_timer_.reset();
-  service_.reset();
-  detectors_.clear();
 }
 
 void LandmarkDetectorServer::configure()

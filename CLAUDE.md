@@ -5,27 +5,30 @@ metre of a charge. One node, `landmark_detector`, serving `syncai_common/srv/Det
 Set up on 2026-11-09. The server (`src/`, the registry, the service, standby, the transform) and the
 ArUco plugin (`plugins/aruco_detector/`, ported from SyncAI-Robot-Charger) followed on 2026-11-10;
 README "The ArUco plugin" lists what of the charger's detector was ported and what was not, and
-why. Not yet run on the robot.
+why. It runs on the G23's charge (g23_119's reached the contacts on 2026-12-21); README says which
+values are measured on the robot and which are not.
 
 **The detector only detects.** It returns where a landmark is (6-DOF, in `target_frame`, transformed
 at the image stamp) and facts about the sighting (`age`, `consecutive`, `ambiguous`,
 `reprojection_error_px`). It never commands motion, never judges a sighting beyond `max_age`, and
 returns the landmark, not the dock: the tag -> dock offset and every threshold are the caller's
-(SyncAI-Robot-Workspace's charge tree, which polls this service and preempts `DockToPose`).
+(SyncAI-Robot-Workspace's `charge.xml`, whose `DetectLandmark` / `PublishLandmark` nodes poll this
+service and hand the tag's pose to `track_pose`).
 `srv/DetectLandmark.srv` in SyncAI-Robot-Interface is the design record; read it before changing
 behaviour.
 
 **Detection methods are pluginlib plugins**, one per method (ArUco first, ported from
-SyncAI-Robot-Charger's `detector_node`: `MarkerPose`, `BranchTracker`). The caller names a landmark,
-never a method: the node's landmark registry (its params file) maps each `landmark_id` to a plugin
-and the landmark's own parameters (ArUco: dictionary, marker id, printed size — the size is per
-landmark).
+SyncAI-Robot-Charger's `detector_node`: its `MarkerPose` and solution choice, not its
+`BranchTracker`). The caller names a landmark, never a method: the node's landmark registry (its
+params file) maps each `landmark_id` to a plugin and the landmark's own parameters (ArUco:
+dictionary, marker id, printed size — the size is per landmark).
 
 **Plugins are made the way SyncAI-Robot-Workspace's planner and controller plugins are**
 (`syncai_nav_core`): the abstract class `syncai_landmark_detection::LandmarkDetector`
 (`include/syncai_landmark_detection/landmark_detector.hpp`, header-only and exported), loaded with
 `pluginlib::ClassLoader` from `detector_plugins` + `<id>.plugin`, `initialize(node, name, tf)` on a
-plain `rclcpp::Node`, parameters under `name.` with `declare_parameter_if_not_declared`, a
+plain `rclcpp::Node`, parameters under `name.` with `declare_parameter_if_not_declared` (each
+declared with its default and read in the same call, so a parameter is named once), a
 `<name>_plugin.xml` exported with `pluginlib_export_plugin_description_file`, and
 `PLUGINLIB_EXPORT_CLASS` in the plugin's `.cpp`. Two additions, each documented in the header:
 `addLandmark()` (one instance serves several landmarks) and `activate()` / `deactivate()` (a
