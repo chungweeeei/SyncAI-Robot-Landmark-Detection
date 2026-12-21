@@ -42,10 +42,11 @@ after a loss are the exposure search stepping 16600 -> 1000 us: a consequence, n
 
 Unverified, and where each is checked:
 
-1. Whether OpenCV 4.5.4 takes an even window (rounding it up) or asserts. Decides what the
-   validation rejects. U1's tests.
-2. Whether a synthetic dock print reproduces the 23 px failure. Decides whether U1 keeps a
-   regression case for the old value. U1's tests.
+1. Settled (a Python prototype on robot01's OpenCV 4.5.4, 2026-12-21): an even window works
+   (4-54 px found the print), so the validation does not refuse one; `TakesAnEvenWindow` holds it.
+2. Settled (same prototype): an evenly lit synthetic print is found with 3-23 px at every size
+   up to 300 px, so U1 has no regression case for the old value. The real frames are not evenly
+   lit (the marker's white cells near 50 / 255, its rim near 100); the bag reproduces the miss.
 3. Detection at the final pose (~265 px side) on the real camera: the bag never got there. The
    robot run.
 4. The cost on the Orin: up to ~3 ms more per whole frame, less with the ROI (~9 % of a core at
@@ -77,14 +78,13 @@ README "The ArUco plugin" names them. Comments are in English (this repo's conve
 
 | Unit | Content | Verification |
 |---|---|---|
-| U0 | This plan | Reviewed |
-| U1 | aruco_core's two functions. `test/test_detector_parameters.cpp` written first: the settings land in the parameters; invalid windows are rejected; a synthetic dock print (white rim on a black panel, dim like the bag) is read at 265 px; a sweep of 40-300 px sides x three brightness levels x several image positions is read throughout. CMake. ARCHITECTURE.md's module table (untracked). | Build + the new gtest |
 | U2 | The plugin uses U1: three parameters, their validation and log line; the params file; README. | Build + every test; the bag re-detected at 3-53 / 10 |
 | Robot | Deploy to g23_119, one charge with a bag recorded | Detection to the final pose, the freeze and settling, CPU |
 
 ## Progress
 
-- Done: the branch, from `origin/dev` (no upstream set).
-- Next: U1.
-- Build and tests: not run, on request (2026-12-21). Run them before the robot step; unverified
-  facts 1 and 2 stay open until then.
+- Done: the branch, from `origin/dev` (no upstream set); U0 (this plan); U1 (aruco_core's
+  `detectorParameters()` / `validateThresholdWindow()`, `test/test_detector_parameters.cpp`; the
+  plugin does not call them yet).
+- Next: U2.
+- Build and tests: not run, on request (2026-12-21). Run them before the robot step.

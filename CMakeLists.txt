@@ -83,6 +83,7 @@ set_target_properties(camera_exposure_parameters PROPERTIES POSITION_INDEPENDENT
 # Its geometry and solution choice are ROS-free (OpenCV only), so the gtests
 # link them without a node, as syncai_global_planner's Octo3D core is.
 add_library(aruco_core STATIC
+  plugins/aruco_detector/detector_parameters.cpp
   plugins/aruco_detector/marker_geometry.cpp
   plugins/aruco_detector/solution_selector.cpp
 )
@@ -148,6 +149,8 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_detector_parameters test/test_detector_parameters.cpp)
+  target_link_libraries(test_detector_parameters aruco_core)
   ament_add_gtest(test_marker_geometry test/test_marker_geometry.cpp)
   target_link_libraries(test_marker_geometry aruco_core)
   ament_add_gtest(test_solution_selector test/test_solution_selector.cpp)
