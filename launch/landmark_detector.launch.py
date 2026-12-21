@@ -4,10 +4,10 @@
 # robot_id is read from the system config INI at launch time, the convention
 # of every launch file in SyncAI-Robot-Workspace (whose read_robot_id() this
 # copies: a launch file in one package does not import another's), and is
-# used as the node namespace, so the feeder's image_raw/compressed and
-# camera_info resolve under it. No frame is set here: a pose comes back in the
-# camera's frame (the feeder's frame_id, already <robot_id>/...) unless the
-# caller names a target_frame.
+# used as the node namespace, so the front camera's feeder topics
+# (front/image_raw/compressed, front/camera_info) resolve under it. No frame
+# is set here: a pose comes back in the camera's frame (the feeder's
+# frame_id, already <robot_id>/...) unless the caller names a target_frame.
 #
 # use_sim_time comes only from the params file: a launch override placed
 # after it would silently win over the YAML value.

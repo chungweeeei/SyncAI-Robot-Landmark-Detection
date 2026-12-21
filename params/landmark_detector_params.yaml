@@ -13,8 +13,9 @@
     detector_plugins: ["ArUco"]
     ArUco:
       plugin: "syncai_landmark_detection/ArucoDetector"
-      image_topic: image_raw/compressed
-      camera_info_topic: camera_info
+      # The front camera's feeder, under <robot_id>/front.
+      image_topic: front/image_raw/compressed
+      camera_info_topic: front/camera_info
       frame_timeout: 1.0
       # Everything below is SyncAI-Robot-Charger's tuning (config/detector.yaml,
       # 2026-10); the plugin's source comments have why each value.
@@ -55,8 +56,8 @@
       # (settle_frames) and the marker's brightness against the exposure.
       exposure:
         enabled: true
-        # Relative, so it resolves under the robot_id namespace.
-        feeder_node: "syncai_camera_feeder"
+        # Relative, so it resolves to <robot_id>/front/syncai_camera_feeder.
+        feeder_node: "front/syncai_camera_feeder"
         set_timeout: 1.0
         # Tried in order while no marker reads; the first is where every
         # wake-up starts. 8333 = 1/120 s, the charger's start; the halvings
