@@ -72,6 +72,15 @@ reset after 0.5 s). Two changes of ours: the refinement is not tried while the I
 re-locked the gate onto the mirror). Its geometry and choice are ROS-free (`aruco_core`), covered by
 `test/test_marker_geometry.cpp` and `test/test_solution_selector.cpp`.
 
+The adaptive threshold windows are ours (2026-12-21): 3-53 px by 10 (`adaptive_thresh_win_*_px`)
+instead of OpenCV's 3-23. A window that fits inside the marker's black border (a side / 8) breaks
+its outline, and with 23 px the dock's marker was lost from a ~205 px side, about 0.30 m from the
+camera, short of the approach's final pose (~265 px). Replayed on that day's bag: 324 of 414 frames
+found with 3-23, 413 with 3-53. `aruco_core`'s `detectorParameters()` builds every parameter the
+plugin searches with. `test/test_detector_parameters.cpp` shows on synthetic prints that 3-53 px
+finds the marker at every size of the approach; it cannot show the 3-23 px miss, which an evenly
+lit print does not have, so the bag's frames are its only reproduction.
+
 ### The camera's exposure
 
 While it is awake the plugin sets the camera's exposure (`ArUco.exposure.*`). The camera's auto

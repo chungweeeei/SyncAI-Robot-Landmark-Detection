@@ -40,9 +40,9 @@ cv::Ptr<cv::aruco::DetectorParameters> detectorParameters(
   // solution (charger-main).
   parameters->cornerRefinementMethod = cv::aruco::CORNER_REFINE_SUBPIX;
   parameters->cornerRefinementWinSize = corner_refine_win_px;
-  // The dock print has a white rim ~4 px outside the marker at 1 m; at the
-  // default 0.05 the rim and the marker count as one and only the rim, which
-  // never decodes, is kept (charger, 2026-09-29).
+  // The dock print has a white rim ~4 px outside the marker; at the default
+  // 0.05 the rim and the marker count as one and only the rim, which never
+  // decodes, is kept (charger, 2026-09-29).
   parameters->minMarkerDistanceRate = 0.01;
   // A window that fits inside the marker's black border sees only black, and
   // the border's middle thresholds as background: the outline breaks and the

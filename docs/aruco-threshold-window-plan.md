@@ -78,13 +78,14 @@ README "The ArUco plugin" names them. Comments are in English (this repo's conve
 
 | Unit | Content | Verification |
 |---|---|---|
-| U2 | The plugin uses U1: three parameters, their validation and log line; the params file; README. | Build + every test; the bag re-detected at 3-53 / 10 |
+| Build | Build and every test (after the user asks) | `colcon build` / `colcon test` in robot01 with `--build-base /tmp/lm_build --install-base /tmp/lm_install`, leaving the robot's `install/` alone; the bag re-detected at 3-53 / 10 |
 | Robot | Deploy to g23_119, one charge with a bag recorded | Detection to the final pose, the freeze and settling, CPU |
 
 ## Progress
 
 - Done: the branch, from `origin/dev` (no upstream set); U0 (this plan); U1 (aruco_core's
   `detectorParameters()` / `validateThresholdWindow()`, `test/test_detector_parameters.cpp`; the
-  plugin does not call them yet).
-- Next: U2.
-- Build and tests: not run, on request (2026-12-21). Run them before the robot step.
+  plugin does not call them yet); U2 (the plugin searches with `detectorParameters()` and 3-53 px
+  by 10, `adaptive_thresh_win_*_px`).
+- Next: the build and tests, then the robot run.
+- Build and tests: not run, on request (2026-12-21).

@@ -11,6 +11,7 @@
 #include "pluginlib/class_list_macros.hpp"
 #include "syncai_landmark_detection/camera_exposure/exposure_parameters.hpp"
 #include "syncai_landmark_detection/node_utils.hpp"
+#include "syncai_landmark_detection/plugins/aruco_detector/detector_parameters.hpp"
 #include "tf2/LinearMath/Matrix3x3.h"
 #include "tf2/LinearMath/Quaternion.h"
 
@@ -102,6 +103,14 @@ void ArucoDetector::initialize(
   // board); 2 gave corner sd <= 0.09 px and Rz sd 0.27 deg; 3 and 1 were
   // worse. Not checked at the dock distance (0.3 m).
   dp("corner_refine_win_px", rclcpp::ParameterValue(2));
+  // cv::aruco's adaptive threshold windows [px], smallest to largest by step.
+  // The largest must be wider than the marker's black border (a side / 8):
+  // ~33 px at the dock's final pose, where OpenCV's 3-23 px lost the marker
+  // from a ~205 px side (g23_119, 2026-12-21 bag: 324 of 414 frames found,
+  // 413 with 3-53 px, at 9.8 ms against 6.9 ms on a whole frame).
+  dp("adaptive_thresh_win_min_px", rclcpp::ParameterValue(3));
+  dp("adaptive_thresh_win_max_px", rclcpp::ParameterValue(53));
+  dp("adaptive_thresh_win_step_px", rclcpp::ParameterValue(10));
   // Search around where the group's markers were last seen first: their
   // bounding box grown by roi_margin x its larger side on every edge, at least
   // roi_min_size_px on each axis. The margin keeps the print's quiet zone in
@@ -144,6 +153,15 @@ void ArucoDetector::initialize(
   corner_refine_win_px_ = static_cast<int>(get("corner_refine_win_px").as_int());
   if (corner_refine_win_px_ < 1) {
     throw std::invalid_argument(name_ + ".corner_refine_win_px must be >= 1");
+  }
+  adaptive_thresh_win_min_px_ = static_cast<int>(get("adaptive_thresh_win_min_px").as_int());
+  adaptive_thresh_win_max_px_ = static_cast<int>(get("adaptive_thresh_win_max_px").as_int());
+  adaptive_thresh_win_step_px_ = static_cast<int>(get("adaptive_thresh_win_step_px").as_int());
+  // Here rather than in detectMarkers, which would throw out of every frame at the dock.
+  const std::string window_error = aruco::validateThresholdWindow(
+    adaptive_thresh_win_min_px_, adaptive_thresh_win_max_px_, adaptive_thresh_win_step_px_);
+  if (!window_error.empty()) {
+    throw std::invalid_argument(name_ + ".adaptive_thresh_win_*_px: " + window_error);
   }
   roi_enabled_ = get("roi_enabled").as_bool();
   roi_margin_ = get("roi_margin").as_double();
@@ -194,9 +212,12 @@ void ArucoDetector::initialize(
   }
 
   RCLCPP_INFO(
-    logger_, "[ArucoDetector][%s] %s: %s + %s, frame_timeout %.1f s, roi %s", __func__,
-    name_.c_str(), image_topic_.c_str(), camera_info_topic_.c_str(), frame_timeout_,
-    roi_enabled_ ? "on" : "off");
+    logger_,
+    "[ArucoDetector][%s] %s: %s + %s, frame_timeout %.1f s, roi %s, threshold windows %d-%d px "
+    "by %d",
+    __func__, name_.c_str(), image_topic_.c_str(), camera_info_topic_.c_str(), frame_timeout_,
+    roi_enabled_ ? "on" : "off", adaptive_thresh_win_min_px_, adaptive_thresh_win_max_px_,
+    adaptive_thresh_win_step_px_);
   if (exposure_enabled) {
     // The whole ladder as read, so a start that is not the params file's first rung shows here.
     std::string ladder_text;
@@ -278,17 +299,9 @@ void ArucoDetector::addLandmark(const std::string & landmark_id)
   if (group == groups_.end()) {
     Group g;
     g.dictionary = dictionary;
-    g.parameters = cv::aruco::DetectorParameters::create();
-    // Sub-pixel corners: the pose (Rz above all, and Y with it) is set by
-    // corner precision; unrefined, a 10 cm marker at 1 m picks the mirrored
-    // solution (charger-main).
-    g.parameters->cornerRefinementMethod = cv::aruco::CORNER_REFINE_SUBPIX;
-    g.parameters->cornerRefinementWinSize = corner_refine_win_px_;
-    // The dock print has a white rim ~4 px outside the marker; at the default
-    // 0.05 the rim and the marker count as one and only the rim, which never
-    // decodes, is kept (charger, 2026-09-29).
-    g.parameters->minMarkerDistanceRate = 0.01;
-    g.parameters->detectInvertedMarker = inverted;
+    g.parameters = aruco::detectorParameters(
+      corner_refine_win_px_, adaptive_thresh_win_min_px_, adaptive_thresh_win_max_px_,
+      adaptive_thresh_win_step_px_, inverted);
     group = groups_.emplace(key, std::move(g)).first;
   }
   group->second.landmarks.push_back(landmark_id);

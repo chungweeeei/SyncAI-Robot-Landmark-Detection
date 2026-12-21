@@ -105,6 +105,9 @@ private:
   std::string camera_info_topic_;
   double frame_timeout_{1.0};
   int corner_refine_win_px_{2};
+  int adaptive_thresh_win_min_px_{3};
+  int adaptive_thresh_win_max_px_{53};
+  int adaptive_thresh_win_step_px_{10};
   bool roi_enabled_{true};
   double roi_margin_{0.75};
   int roi_min_size_px_{160};
