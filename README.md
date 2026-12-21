@@ -27,7 +27,7 @@ ros2 service call /<robot_id>/detect_landmark syncai_common/srv/DetectLandmark "
 The first call wakes the detector and answers `SENSOR_STARTING` (3); ask again. A detector nobody
 calls for `idle_timeout` (5 s) stops reading its sensor. The launch file takes `robot_id` from
 `config/system.ini` as the namespace, so the plugin reads `syncai_camera_feeder`'s
-`<robot_id>/image_raw/compressed` and `<robot_id>/camera_info`. `params/landmark_detector_params.yaml` holds the plugins and the landmark registry
+front camera's `<robot_id>/front/image_raw/compressed` and `<robot_id>/front/camera_info`. `params/landmark_detector_params.yaml` holds the plugins and the landmark registry
 (`landmarks`, one entry per print, each naming its `detector`). Two entries with the same ArUco
 dictionary and `marker_id` stop the node at startup, whatever their `marker_inverted`: an inverted
 search decodes normal prints too, so one print would answer for both.
