@@ -1,7 +1,5 @@
 #include "syncai_landmark_detection/plugins/aruco_detector/detector_parameters.hpp"
 
-#include <stdexcept>
-
 namespace syncai_landmark_detection
 {
 namespace aruco
@@ -28,12 +26,6 @@ cv::Ptr<cv::aruco::DetectorParameters> detectorParameters(
   int corner_refine_win_px, int threshold_win_min_px, int threshold_win_max_px,
   int threshold_win_step_px, bool inverted)
 {
-  const std::string window_error =
-    validateThresholdWindow(threshold_win_min_px, threshold_win_max_px, threshold_win_step_px);
-  if (!window_error.empty()) {
-    throw std::invalid_argument(window_error);
-  }
-
   auto parameters = cv::aruco::DetectorParameters::create();
   // Sub-pixel corners: the pose (Rz above all, and Y with it) is set by
   // corner precision; unrefined, a 10 cm marker at 1 m picks the mirrored

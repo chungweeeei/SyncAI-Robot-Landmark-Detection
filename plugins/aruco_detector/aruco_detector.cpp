@@ -86,116 +86,105 @@ void ArucoDetector::initialize(
   logger_ = node->get_logger();
   clock_ = node->get_clock();
 
+  // Declares the parameter unless the params file did, and returns what the node holds, so each
+  // parameter is named once, with its default.
   const auto dp = [&](const std::string & key, const rclcpp::ParameterValue & value) {
     declare_parameter_if_not_declared(node, name_ + "." + key, value);
+    return node->get_parameter(name_ + "." + key);
   };
-  const auto get = [&](const std::string & key) { return node->get_parameter(name_ + "." + key); };
+  const auto text = [&](const std::string & key, const std::string & value) {
+    return dp(key, rclcpp::ParameterValue(value)).as_string();
+  };
+  const auto integer = [&](const std::string & key, int value) {
+    return static_cast<int>(dp(key, rclcpp::ParameterValue(value)).as_int());
+  };
+  const auto number = [&](const std::string & key, double value) {
+    return dp(key, rclcpp::ParameterValue(value)).as_double();
+  };
+  const auto flag = [&](const std::string & key, bool value) {
+    return dp(key, rclcpp::ParameterValue(value)).as_bool();
+  };
 
   // The feeder's topics, relative so they take the robot_id namespace.
-  dp("image_topic", rclcpp::ParameterValue(std::string("image_raw/compressed")));
-  dp("camera_info_topic", rclcpp::ParameterValue(std::string("camera_info")));
+  image_topic_ = text("image_topic", "image_raw/compressed");
+  camera_info_topic_ = text("camera_info_topic", "camera_info");
   // No frame (or no camera_info) this long after activate(), or since the
   // last frame: SENSOR_UNAVAILABLE. The feeder publishes at 30 Hz.
-  dp("frame_timeout", rclcpp::ParameterValue(1.0));
+  frame_timeout_ = number("frame_timeout", 1.0);
   // cornerSubPix's half window [px]. The charger's tuning (2026-10-08, A4
   // print and 3D board at ~1 m): OpenCV's default 5 reached across the
   // print's white rim onto the dark edge beyond it (Rz sd 7.7 deg on the 3D
   // board); 2 gave corner sd <= 0.09 px and Rz sd 0.27 deg; 3 and 1 were
   // worse. Not checked at the dock distance (0.3 m).
-  dp("corner_refine_win_px", rclcpp::ParameterValue(2));
+  corner_refine_win_px_ = integer("corner_refine_win_px", 2);
+  if (corner_refine_win_px_ < 1) {
+    throw std::invalid_argument(name_ + ".corner_refine_win_px must be >= 1");
+  }
   // cv::aruco's adaptive threshold windows [px], smallest to largest by step.
   // The largest must be wider than the marker's black border (a side / 8):
   // ~33 px at the dock's final pose, where OpenCV's 3-23 px lost the marker
   // from a ~205 px side (g23_119, 2026-12-21 bag: 324 of 414 frames found,
   // 413 with 3-53 px, at 9.8 ms against 6.9 ms on a whole frame).
-  dp("adaptive_thresh_win_min_px", rclcpp::ParameterValue(3));
-  dp("adaptive_thresh_win_max_px", rclcpp::ParameterValue(53));
-  dp("adaptive_thresh_win_step_px", rclcpp::ParameterValue(10));
-  // Search around where the group's markers were last seen first: their
-  // bounding box grown by roi_margin x its larger side on every edge, at least
-  // roi_min_size_px on each axis. The margin keeps the print's quiet zone in
-  // the crop, which the adaptive threshold needs, and covers a frame's motion.
-  dp("roi_enabled", rclcpp::ParameterValue(true));
-  dp("roi_margin", rclcpp::ParameterValue(0.75));
-  dp("roi_min_size_px", rclcpp::ParameterValue(160));
-  // The solution choice and the gate (solution_selector.hpp has the why).
-  const aruco::SelectorParams d;
-  dp("max_rz_deg", rclcpp::ParameterValue(d.max_rz_rad / kDegToRad));
-  dp("max_tilt_deg", rclcpp::ParameterValue(d.max_tilt_rad / kDegToRad));
-  dp("decisive_ratio", rclcpp::ParameterValue(d.decisive_ratio));
-  dp("decisive_margin_px", rclcpp::ParameterValue(d.decisive_margin_px));
-  dp("refine_lm", rclcpp::ParameterValue(d.refine_lm));
-  dp("refine_max_x_m", rclcpp::ParameterValue(d.refine_max_x_m));
-  dp("refine_exit_x_m", rclcpp::ParameterValue(d.refine_exit_x_m));
-  dp("merge_rz_deg", rclcpp::ParameterValue(d.merge_rz_rad / kDegToRad));
-  dp("merge_y_m", rclcpp::ParameterValue(d.merge_y_m));
-  dp("hint_hold_sec", rclcpp::ParameterValue(d.hint_hold_sec));
-  dp("gate_y_m", rclcpp::ParameterValue(d.gate_y_m));
-  dp("gate_rz_deg", rclcpp::ParameterValue(d.gate_rz_rad / kDegToRad));
-  dp("gate_relock", rclcpp::ParameterValue(d.gate_relock));
-  dp("gate_reset_sec", rclcpp::ParameterValue(d.gate_reset_sec));
-  // The camera's exposure while active; the policy's own parameters are
-  // declared with it (declareExposurePolicyParameters, below), none of them
-  // measured on the camera yet.
-  const camera_exposure::RegionParams r;
-  dp("exposure.enabled", rclcpp::ParameterValue(true));
-  // The feeder's node name, relative so it takes the robot_id namespace.
-  dp("exposure.feeder_node", rclcpp::ParameterValue(std::string("syncai_camera_feeder")));
-  // A parameter set on the same host answers in milliseconds; a second
-  // without an answer is a feeder that is gone.
-  dp("exposure.set_timeout", rclcpp::ParameterValue(1.0));
-  dp("exposure.region_scale", rclcpp::ParameterValue(r.scale));
-  dp("exposure.saturated_level", rclcpp::ParameterValue(r.saturated_level));
-
-  image_topic_ = get("image_topic").as_string();
-  camera_info_topic_ = get("camera_info_topic").as_string();
-  frame_timeout_ = get("frame_timeout").as_double();
-  corner_refine_win_px_ = static_cast<int>(get("corner_refine_win_px").as_int());
-  if (corner_refine_win_px_ < 1) {
-    throw std::invalid_argument(name_ + ".corner_refine_win_px must be >= 1");
-  }
-  adaptive_thresh_win_min_px_ = static_cast<int>(get("adaptive_thresh_win_min_px").as_int());
-  adaptive_thresh_win_max_px_ = static_cast<int>(get("adaptive_thresh_win_max_px").as_int());
-  adaptive_thresh_win_step_px_ = static_cast<int>(get("adaptive_thresh_win_step_px").as_int());
-  // Here rather than in detectMarkers, which would throw out of every frame at the dock.
+  adaptive_thresh_win_min_px_ = integer("adaptive_thresh_win_min_px", 3);
+  adaptive_thresh_win_max_px_ = integer("adaptive_thresh_win_max_px", 53);
+  adaptive_thresh_win_step_px_ = integer("adaptive_thresh_win_step_px", 10);
+  // The only check of the windows: here rather than in detectMarkers, which would throw out of
+  // every frame at the dock.
   const std::string window_error = aruco::validateThresholdWindow(
     adaptive_thresh_win_min_px_, adaptive_thresh_win_max_px_, adaptive_thresh_win_step_px_);
   if (!window_error.empty()) {
     throw std::invalid_argument(name_ + ".adaptive_thresh_win_*_px: " + window_error);
   }
-  roi_enabled_ = get("roi_enabled").as_bool();
-  roi_margin_ = get("roi_margin").as_double();
-  roi_min_size_px_ = static_cast<int>(get("roi_min_size_px").as_int());
-  selector_params_.max_rz_rad = get("max_rz_deg").as_double() * kDegToRad;
-  selector_params_.max_tilt_rad = get("max_tilt_deg").as_double() * kDegToRad;
-  selector_params_.decisive_ratio = get("decisive_ratio").as_double();
-  selector_params_.decisive_margin_px = get("decisive_margin_px").as_double();
-  selector_params_.refine_lm = get("refine_lm").as_bool();
-  selector_params_.refine_max_x_m = get("refine_max_x_m").as_double();
-  selector_params_.refine_exit_x_m =
-    std::max(selector_params_.refine_max_x_m, get("refine_exit_x_m").as_double());
-  selector_params_.merge_rz_rad = get("merge_rz_deg").as_double() * kDegToRad;
-  selector_params_.merge_y_m = get("merge_y_m").as_double();
-  selector_params_.hint_hold_sec = get("hint_hold_sec").as_double();
-  selector_params_.gate_y_m = get("gate_y_m").as_double();
-  selector_params_.gate_rz_rad = get("gate_rz_deg").as_double() * kDegToRad;
-  selector_params_.gate_relock = static_cast<int>(get("gate_relock").as_int());
-  selector_params_.gate_reset_sec = get("gate_reset_sec").as_double();
+  // Search around where the group's markers were last seen first: their
+  // bounding box grown by roi_margin x its larger side on every edge, at least
+  // roi_min_size_px on each axis. The margin keeps the print's quiet zone in
+  // the crop, which the adaptive threshold needs, and covers a frame's motion.
+  roi_enabled_ = flag("roi_enabled", true);
+  roi_margin_ = number("roi_margin", 0.75);
+  roi_min_size_px_ = integer("roi_min_size_px", 160);
+  // The solution choice and the gate (solution_selector.hpp has the why), with
+  // SelectorParams' defaults. Angles are degrees in the params file.
+  const aruco::SelectorParams d;
+  const auto angle = [&](const std::string & key, double rad) {
+    return number(key, rad / kDegToRad) * kDegToRad;
+  };
+  auto & s = selector_params_;
+  s.max_rz_rad = angle("max_rz_deg", d.max_rz_rad);
+  s.max_tilt_rad = angle("max_tilt_deg", d.max_tilt_rad);
+  s.decisive_ratio = number("decisive_ratio", d.decisive_ratio);
+  s.decisive_margin_px = number("decisive_margin_px", d.decisive_margin_px);
+  s.refine_lm = flag("refine_lm", d.refine_lm);
+  s.refine_max_x_m = number("refine_max_x_m", d.refine_max_x_m);
+  s.refine_exit_x_m = std::max(s.refine_max_x_m, number("refine_exit_x_m", d.refine_exit_x_m));
+  s.merge_rz_rad = angle("merge_rz_deg", d.merge_rz_rad);
+  s.merge_y_m = number("merge_y_m", d.merge_y_m);
+  s.hint_hold_sec = number("hint_hold_sec", d.hint_hold_sec);
+  s.gate_y_m = number("gate_y_m", d.gate_y_m);
+  s.gate_rz_rad = angle("gate_rz_deg", d.gate_rz_rad);
+  s.gate_relock = integer("gate_relock", d.gate_relock);
+  s.gate_reset_sec = number("gate_reset_sec", d.gate_reset_sec);
 
   // Its own group, so a frame being decoded and searched never holds up the
   // server's DetectLandmark answer (landmark_detector.hpp, Threading).
   callback_group_ = node->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
 
-  const camera_exposure::ExposureParams exposure =
-    camera_exposure::declareExposurePolicyParameters(node, name_);
-  region_params_.scale = get("exposure.region_scale").as_double();
-  region_params_.saturated_level = static_cast<int>(get("exposure.saturated_level").as_int());
+  // The camera's exposure while active; the policy's own parameters are
+  // declared with it (declareExposurePolicyParameters), none of them
+  // measured on the camera yet.
+  const bool exposure_enabled = flag("exposure.enabled", true);
+  // The feeder's node name, relative so it takes the robot_id namespace.
+  const std::string feeder_node = text("exposure.feeder_node", "syncai_camera_feeder");
+  // A parameter set on the same host answers in milliseconds; a second
+  // without an answer is a feeder that is gone.
+  const double set_timeout = number("exposure.set_timeout", 1.0);
+  const camera_exposure::RegionParams r;
+  region_params_.scale = number("exposure.region_scale", r.scale);
+  region_params_.saturated_level = integer("exposure.saturated_level", r.saturated_level);
   if (!(region_params_.scale > 0.0)) {
     throw std::invalid_argument(name_ + ".exposure.region_scale must be > 0");
   }
-  const bool exposure_enabled = get("exposure.enabled").as_bool();
-  const std::string feeder_node = get("exposure.feeder_node").as_string();
-  const double set_timeout = get("exposure.set_timeout").as_double();
+  const camera_exposure::ExposureParams exposure =
+    camera_exposure::declareExposurePolicyParameters(node, name_);
   if (exposure_enabled) {
     try {
       // Checked even when nothing is in view yet: a ladder that cannot work
@@ -363,11 +352,9 @@ void ArucoDetector::activate()
 
   // The exposure the search starts from, before the first frame is judged:
   // the frames until it shows are the policy's settle_frames.
-  exposure_running_ = exposure_client_ && exposure_client_->begin();
-  if (exposure_running_) {
+  if (exposure_client_ && exposure_client_->begin()) {
     const int start_us = exposure_policy_.start();
-    exposure_running_ = exposure_client_->set(start_us);
-    if (exposure_running_) {
+    if (exposure_client_->set(start_us)) {
       RCLCPP_INFO(
         logger_, "[ArucoDetector][%s] %s: exposure searching from %d us", __func__, name_.c_str(),
         start_us);
@@ -389,7 +376,6 @@ void ArucoDetector::deactivate()
   if (exposure_client_) {
     exposure_client_->release();
   }
-  exposure_running_ = false;
   RCLCPP_INFO(logger_, "[ArucoDetector][%s] %s: standby", __func__, name_.c_str());
 }
 
@@ -467,7 +453,7 @@ std::string ArucoDetector::exposureStatus() const
   if (!exposure_client_) {
     return "exposure control off (exposure.enabled false)";
   }
-  if (!exposure_running_) {
+  if (!exposure_client_->usable()) {
     return "exposure control off: " + exposure_client_->status();
   }
   const bool locked = exposure_policy_.state() == camera_exposure::ExposurePolicy::State::LOCKED;
@@ -477,11 +463,8 @@ std::string ArucoDetector::exposureStatus() const
 
 void ArucoDetector::stepExposure(const std::optional<camera_exposure::RegionBrightness> & region)
 {
-  if (!exposure_running_) {
-    return;
-  }
-  if (!exposure_client_->usable()) {
-    exposure_running_ = false;  // the client said why
+  // The client stops being usable on its own (no feeder, a timeout, release()) and says why.
+  if (!exposure_client_ || !exposure_client_->usable()) {
     return;
   }
   using Event = camera_exposure::ExposureStep::Event;
@@ -501,7 +484,7 @@ void ArucoDetector::stepExposure(const std::optional<camera_exposure::RegionBrig
     RCLCPP_INFO(
       logger_, "[ArucoDetector][%s] %s: exposure %d -> %d us: %s", __func__, name_.c_str(),
       before_us, step.exposure_us, step.reason.c_str());
-    exposure_running_ = exposure_client_->set(step.exposure_us);
+    exposure_client_->set(step.exposure_us);
   } else if (step.event == Event::LOCKED) {
     RCLCPP_INFO(
       logger_, "[ArucoDetector][%s] %s: exposure locked at %d us after %d frame(s): %s", __func__,

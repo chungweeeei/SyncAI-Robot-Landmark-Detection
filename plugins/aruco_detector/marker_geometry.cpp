@@ -62,6 +62,27 @@ bool finite(const cv::Vec3d & v)
   return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]);
 }
 
+// What PnP needs at all: four corners, a printed size and a focal length.
+bool solvable(const std::vector<cv::Point2f> & corners, double marker_size_m, const cv::Matx33d & k)
+{
+  return corners.size() == 4U && marker_size_m > 0.0 && k(0, 0) > 0.0;
+}
+
+// A PnP solution as a MarkerPose; nullopt when it is behind the camera or not finite.
+std::optional<MarkerPose> makePose(
+  const cv::Vec3d & rvec, const cv::Vec3d & tvec, const std::vector<cv::Point3f> & object_points,
+  const cv::Matx33d & k, const std::vector<cv::Point2f> & corners)
+{
+  if (!(tvec[2] > 0.0) || !finite(tvec) || !finite(rvec)) {
+    return std::nullopt;
+  }
+  MarkerPose pose;
+  pose.translation_m = tvec;
+  cv::Rodrigues(rvec, pose.rotation);
+  pose.reprojection_error_px = reprojectionErrorPx(object_points, rvec, tvec, k, corners);
+  return pose;
+}
+
 }  // namespace
 
 std::string validateCameraModel(const CameraModel & model)
@@ -110,7 +131,7 @@ std::vector<MarkerPose> estimateCandidates(
   const std::vector<cv::Point2f> & corners, double marker_size_m, const cv::Matx33d & k)
 {
   std::vector<MarkerPose> candidates;
-  if (corners.size() != 4U || marker_size_m <= 0.0 || !(k(0, 0) > 0.0)) {
+  if (!solvable(corners, marker_size_m, k)) {
     return candidates;
   }
   const std::vector<cv::Point3f> object_points = markerObjectPoints(marker_size_m);
@@ -131,14 +152,9 @@ std::vector<MarkerPose> estimateCandidates(
   for (std::size_t i = 0; i < rvecs.size() && i < tvecs.size(); ++i) {
     const cv::Vec3d rvec(rvecs[i].at<double>(0), rvecs[i].at<double>(1), rvecs[i].at<double>(2));
     const cv::Vec3d tvec(tvecs[i].at<double>(0), tvecs[i].at<double>(1), tvecs[i].at<double>(2));
-    if (!(tvec[2] > 0.0) || !finite(tvec) || !finite(rvec)) {
-      continue;
+    if (const auto pose = makePose(rvec, tvec, object_points, k, corners)) {
+      candidates.push_back(*pose);
     }
-    MarkerPose pose;
-    pose.translation_m = tvec;
-    cv::Rodrigues(rvec, pose.rotation);
-    pose.reprojection_error_px = reprojectionErrorPx(object_points, rvec, tvec, k, corners);
-    candidates.push_back(pose);
   }
   std::sort(candidates.begin(), candidates.end(), [](const MarkerPose & a, const MarkerPose & b) {
     return a.reprojection_error_px < b.reprojection_error_px;
@@ -150,7 +166,7 @@ MarkerPose refine(
   const MarkerPose & pose, const std::vector<cv::Point2f> & corners, double marker_size_m,
   const cv::Matx33d & k)
 {
-  if (corners.size() != 4U || marker_size_m <= 0.0 || !(k(0, 0) > 0.0)) {
+  if (!solvable(corners, marker_size_m, k)) {
     return pose;
   }
   const std::vector<cv::Point3f> object_points = markerObjectPoints(marker_size_m);
@@ -162,14 +178,7 @@ MarkerPose refine(
   } catch (const cv::Exception &) {
     return pose;
   }
-  if (!(tvec[2] > 0.0) || !finite(tvec) || !finite(rvec)) {
-    return pose;
-  }
-  MarkerPose refined;
-  refined.translation_m = tvec;
-  cv::Rodrigues(rvec, refined.rotation);
-  refined.reprojection_error_px = reprojectionErrorPx(object_points, rvec, tvec, k, corners);
-  return refined;
+  return makePose(rvec, tvec, object_points, k, corners).value_or(pose);
 }
 
 cv::Vec3d markerNormal(const MarkerPose & pose)

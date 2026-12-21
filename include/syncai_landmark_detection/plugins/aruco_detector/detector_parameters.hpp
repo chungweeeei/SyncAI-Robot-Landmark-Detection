@@ -27,10 +27,8 @@ std::string validateThresholdWindow(int min_px, int max_px, int step_px);
 
 /**
  * @brief The parameters every cv::aruco::detectMarkers call of the plugin
- * uses.
- *
- * Throws std::invalid_argument with validateThresholdWindow()'s reason for
- * windows it refuses.
+ * uses. The windows are not checked here: the caller checks them once with
+ * validateThresholdWindow(), at start.
  *
  * @param corner_refine_win_px cornerSubPix's half window.
  * @param threshold_win_min_px The adaptive threshold's smallest window.

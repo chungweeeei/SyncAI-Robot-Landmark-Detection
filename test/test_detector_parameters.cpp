@@ -11,7 +11,6 @@
 #include <opencv2/imgproc.hpp>
 
 #include <algorithm>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -104,9 +103,6 @@ TEST(DetectorParameters, RejectsWindowsOpenCvRefuses)
   EXPECT_NE(aruco::validateThresholdWindow(33, 23, 10), "");
   EXPECT_NE(aruco::validateThresholdWindow(3, 53, 0), "");
   EXPECT_NE(aruco::validateThresholdWindow(3, 53, -10), "");
-  // Refused before cv::aruco sees it: its own assert would throw out of the
-  // image callback, once per frame, at the dock.
-  EXPECT_THROW(aruco::detectorParameters(2, 2, 53, 10, false), std::invalid_argument);
 }
 
 TEST(DetectorParameters, FindsThePrintAtTheFinalPose)

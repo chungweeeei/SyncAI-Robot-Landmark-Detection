@@ -89,7 +89,6 @@ std::optional<Selection> SolutionSelector::select(
     }
     if (decideRefined(refined, refined_alt, out)) {
       out.pose = refined;
-      out.refined = true;
     }
   } else {
     refine_zone_ = false;
