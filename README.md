@@ -7,7 +7,8 @@ from the map is not precise enough.
 `landmark_detector` serves `syncai_common/srv/DetectLandmark` on `<robot_id>/detect_landmark`. The
 detector **only detects**: it returns the landmark's pose and how sure the sighting is, never
 commands motion and never decides whether a sighting is good enough. The charge tree in
-SyncAI-Robot-Workspace polls it and hands the target to the controller server's `DockToPose`.
+SyncAI-Robot-Workspace (`charge.xml`) polls it through its `DetectLandmark` / `PublishLandmark`
+nodes, which hand the tag's pose to the controller server's `track_pose`.
 
 Detection methods are pluginlib plugins, picked per landmark by the node's landmark registry; ArUco
 is the first, ported from SyncAI-Robot-Charger's `detector_node`.
@@ -26,9 +27,10 @@ ros2 service call /<robot_id>/detect_landmark syncai_common/srv/DetectLandmark "
 
 The first call wakes the detector and answers `SENSOR_STARTING` (3); ask again. A detector nobody
 calls for `idle_timeout` (5 s) stops reading its sensor. The launch file takes `robot_id` from
-`config/system.ini` as the namespace, so the plugin reads `syncai_camera_feeder`'s
-front camera's `<robot_id>/front/image_raw/compressed` and `<robot_id>/front/camera_info`. `params/landmark_detector_params.yaml` holds the plugins and the landmark registry
-(`landmarks`, one entry per print, each naming its `detector`). Two entries with the same ArUco
+`config/system.ini` as the namespace, so the plugin reads `syncai_camera_feeder`'s front camera's
+`<robot_id>/front/image_raw/compressed` and `<robot_id>/front/camera_info`.
+`params/landmark_detector_params.yaml` holds the plugins and the landmark registry (`landmarks`,
+one entry per print, each naming its `detector`). Two entries with the same ArUco
 dictionary and `marker_id` stop the node at startup, whatever their `marker_inverted`: an inverted
 search decodes normal prints too, so one print would answer for both.
 
@@ -44,11 +46,14 @@ the frame (0 other marker(s) of its dictionary were); exposure searching at 4200
 its pose dropped by the gate against mirror jumps; exposure locked at 1700 us`), and every answer
 that is not the landmark, `SENSOR_STARTING` aside, is also a warning in the node's own log, at most
 one per 5 s. A sighting it returns is logged at INFO, at most one per second — landmark, frame,
-xyz, roll / pitch / yaw in degrees, `age`, `consecutive`, `ambiguous`, `reprojection_error_px`. With
-`target_frame` empty it is in the camera's own frame, untransformed
-(`<robot_id>/camera_optical_frame`: z ahead, x right, y down), which needs no TF and works in every
-mode; any other frame is transformed at that stamp (`<robot_id>/base_link`: relative to the robot;
-`<robot_id>/odom`: fixed, AUTO only).
+xyz, roll / pitch / yaw in degrees, `age`, `consecutive`, `ambiguous`, `reprojection_error_px`. The
+ArUco plugin also logs at INFO, at most once a second, when the way it picks between a marker's two
+PnP solutions changes (`single`, `decisive`, `merged`, or `hint`: the image could not tell them
+apart, the `ambiguous` case). With `target_frame` empty the pose is in the camera's own frame,
+untransformed (`<robot_id>/front_camera_optical_frame`: z ahead, x right, y down), which needs no TF
+and works in every mode; any other frame is transformed at that stamp (`<robot_id>/base_link`:
+relative to the robot; `<robot_id>/odom`: fixed, AUTO only). G23.urdf does not have the front
+camera's frame yet, so until it does every `target_frame` answers `TRANSFORM_FAILED`.
 
 ## The ArUco plugin
 
