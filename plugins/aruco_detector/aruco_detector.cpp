@@ -23,6 +23,21 @@ namespace
 
 constexpr double kDegToRad = CV_PI / 180.0;
 
+const char * choiceName(aruco::Choice choice)
+{
+  switch (choice) {
+    case aruco::Choice::Single:
+      return "single (one solution possible)";
+    case aruco::Choice::Decisive:
+      return "decisive (the image told the two apart)";
+    case aruco::Choice::Merged:
+      return "merged (the two refined solutions met)";
+    case aruco::Choice::Hint:
+      return "hint (undecided: the previous normal picked, ambiguous)";
+  }
+  return "unknown";
+}
+
 cv::Ptr<cv::aruco::Dictionary> dictionaryFromName(const std::string & name)
 {
   static const std::map<std::string, cv::aruco::PREDEFINED_DICTIONARY_NAME> names = {
@@ -323,6 +338,7 @@ void ArucoDetector::activate()
     landmark.latest.reset();
     landmark.consecutive = 0;
     landmark.miss.clear();
+    landmark.choice.reset();
   }
   last_frame_at_.reset();
   frame_error_.clear();
@@ -560,6 +576,7 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
     double marker_size_m;
     aruco::SolutionSelector selector;
     uint16_t consecutive;
+    std::optional<aruco::Choice> choice;
     std::optional<cv::Rect> box;
     std::optional<Sighting> sighting;  // set only when this frame gives one
     std::string miss;                  // why not, when it gives none
@@ -605,7 +622,7 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
         const Landmark & landmark = landmarks_.at(id);
         w.landmarks.push_back(
           {&id, landmark.marker_id, landmark.marker_size_m, landmark.selector, landmark.consecutive,
-           landmark.last_box, std::nullopt, std::string()});
+           landmark.choice, landmark.last_box, std::nullopt, std::string()});
       }
       work.push_back(std::move(w));
     }
@@ -654,6 +671,15 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
       const auto selection = landmark.selector.select(
         t_sec, candidates,
         [&](const aruco::MarkerPose & p) { return aruco::refine(p, corners, size, model.k); });
+      // A change only: at 30 Hz every frame's choice would bury the log. Throttled, since
+      // an undecided marker can flip between decisive and hint frame to frame.
+      if (selection && selection->choice != landmark.choice) {
+        RCLCPP_INFO_THROTTLE(
+          logger_, *clock_, 1000, "[ArucoDetector][%s] %s: solution chosen by %s, was %s", __func__,
+          landmark.id->c_str(), choiceName(selection->choice),
+          landmark.choice ? choiceName(*landmark.choice) : "none since activation");
+        landmark.choice = selection->choice;
+      }
       if (!selection || selection->gated) {
         // No possible solution, or a mirror jump: the last sighting stands
         // (it ages out at the server's max_age) and the run is broken.
@@ -697,6 +723,7 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
       Landmark & landmark = landmarks_.at(*l.id);
       landmark.selector = std::move(l.selector);
       landmark.consecutive = l.consecutive;
+      landmark.choice = l.choice;
       landmark.last_box = l.box;
       landmark.miss = std::move(l.miss);
       if (l.sighting) {

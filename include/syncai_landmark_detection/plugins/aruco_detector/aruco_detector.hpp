@@ -70,6 +70,8 @@ private:
     std::optional<cv::Rect> last_box;  // the marker's bounding box in the last frame
     std::optional<Sighting> latest;
     uint16_t consecutive{0};
+    // How the last solution was picked; logged when it changes.
+    std::optional<aruco::Choice> choice;
     // Why the last frame gave no sighting; empty when it gave one.
     std::string miss;
   };

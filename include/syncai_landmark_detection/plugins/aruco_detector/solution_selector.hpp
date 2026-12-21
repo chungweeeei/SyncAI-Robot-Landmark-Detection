@@ -60,7 +60,7 @@ struct SelectorParams
   double gate_reset_sec{0.5};
 };
 
-/** @brief How the published solution was picked, for the log. */
+/** @brief How the published solution was picked, for ArucoDetector's log. */
 enum class Choice {
   Single,    // one solution, or one left after the geometry check
   Decisive,  // the image told the two apart by reprojection error
