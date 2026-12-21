@@ -17,7 +17,7 @@ namespace syncai_landmark_detection
  * @brief One sighting of one landmark, as the plugin saw it.
  *
  * In the sensor's own frame (pose.header.frame_id, e.g.
- * <robot_id>/camera_optical_frame) and stamped with the capture time of the
+ * <robot_id>/front_camera_optical_frame) and stamped with the capture time of the
  * input it came from -- not the time it was processed: the robot moves in
  * between, and the server transforms the pose into the caller's target_frame
  * at that stamp. A plugin never transforms.
