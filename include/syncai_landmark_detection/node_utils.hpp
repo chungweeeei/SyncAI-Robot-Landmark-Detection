@@ -56,6 +56,19 @@ void declare_parameter_if_not_declared(
 }
 
 /**
+ * @brief declare_parameter_if_not_declared(), then the value the node holds. Not from syncai_util.
+ * By value on purpose: as_integer_array() and the like refer into a temporary rclcpp::Parameter.
+ * @param default_value The value to initialise it with; its type is the parameter's
+ */
+template <typename NodeT, typename ParamT>
+ParamT declare_and_get_parameter(
+  NodeT node, const std::string & param_name, const ParamT & default_value)
+{
+  declare_parameter_if_not_declared(node, param_name, rclcpp::ParameterValue(default_value));
+  return node->get_parameter(param_name).template get_value<ParamT>();
+}
+
+/**
  * @brief The pluginlib type of a plugin instance: the value of its
  * `<plugin_name>.plugin` parameter. Exits the process when it is not set, as
  * syncai_util's does: a server without its plugin cannot do anything.

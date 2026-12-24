@@ -75,13 +75,13 @@ std::optional<Selection> SolutionSelector::select(
   // 3 Near the marker: the LM-refined pose, and two refined solutions that
   // meet are one pose -- the ambiguity is gone.
   if (
-    params_.refine_lm &&
+    !params_.refine_lm ||
     observeFromMarker(out.pose).x_m > params_.refine_exit_x_m + kRefineSkipMargin_m) {
     // Clearly outside the zone on the IPPE pose already: the refined one
     // would be too, and decideRefined() would throw both refinements away.
     // That is most of an approach, two solvePnPRefineLM a frame for nothing.
     refine_zone_ = false;
-  } else if (params_.refine_lm) {
+  } else {
     const MarkerPose refined = refine_fn(out.pose);
     std::optional<MarkerPose> refined_alt;
     if (alternative) {
@@ -91,8 +91,6 @@ std::optional<Selection> SolutionSelector::select(
       out.pose = refined;
       out.refined = true;
     }
-  } else {
-    refine_zone_ = false;
   }
 
   // 4 The gate against mirror jumps.
@@ -134,19 +132,12 @@ bool SolutionSelector::decideRefined(
 
 bool SolutionSelector::gate(const CameraInMarker & seen, double t_sec)
 {
-  if (!accepted_ || t_sec - accepted_t_ > params_.gate_reset_sec) {
-    accepted_ = seen;
-    accepted_t_ = t_sec;
-    gate_rejects_ = 0;
-    return true;
-  }
-  if (
-    std::abs(seen.y_m - accepted_->y_m) > params_.gate_y_m ||
-    std::abs(wrap(seen.rz_rad - accepted_->rz_rad)) > params_.gate_rz_rad) {
-    if (++gate_rejects_ < params_.gate_relock) {
-      return false;
-    }
-    // A run of them: the robot really moved; start over here.
+  const bool jumped = accepted_ && t_sec - accepted_t_ <= params_.gate_reset_sec &&
+                      (std::abs(seen.y_m - accepted_->y_m) > params_.gate_y_m ||
+                       std::abs(wrap(seen.rz_rad - accepted_->rz_rad)) > params_.gate_rz_rad);
+  // gate_relock jumps in a row: the robot really moved; start over here.
+  if (jumped && ++gate_rejects_ < params_.gate_relock) {
+    return false;
   }
   accepted_ = seen;
   accepted_t_ = t_sec;

@@ -76,9 +76,8 @@ void LandmarkDetectorServer::configure()
   // a dock against it would fail at the robot instead: refuse to start.
   const auto landmarks = get_parameter("landmarks").as_string_array();
   for (const auto & landmark : landmarks) {
-    declare_parameter_if_not_declared(
-      node, landmark + ".detector", rclcpp::ParameterValue(std::string("")));
-    const std::string detector = get_parameter(landmark + ".detector").as_string();
+    const std::string detector =
+      declare_and_get_parameter(node, landmark + ".detector", std::string());
     const auto it = detectors_.find(detector);
     if (it == detectors_.end()) {
       RCLCPP_FATAL(
