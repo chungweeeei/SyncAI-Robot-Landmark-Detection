@@ -14,6 +14,7 @@
 #include "syncai_landmark_detection/plugins/aruco_detector/detector_parameters.hpp"
 #include "tf2/LinearMath/Matrix3x3.h"
 #include "tf2/LinearMath/Quaternion.h"
+#include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 
 namespace syncai_landmark_detection
 {
@@ -101,37 +102,23 @@ void ArucoDetector::initialize(
   logger_ = node->get_logger();
   clock_ = node->get_clock();
 
-  // Declares the parameter unless the params file did, and returns what the node holds, so each
-  // parameter is named once, with its default.
-  const auto dp = [&](const std::string & key, const rclcpp::ParameterValue & value) {
-    declare_parameter_if_not_declared(node, name_ + "." + key, value);
-    return node->get_parameter(name_ + "." + key);
-  };
-  const auto text = [&](const std::string & key, const std::string & value) {
-    return dp(key, rclcpp::ParameterValue(value)).as_string();
-  };
-  const auto integer = [&](const std::string & key, int value) {
-    return static_cast<int>(dp(key, rclcpp::ParameterValue(value)).as_int());
-  };
-  const auto number = [&](const std::string & key, double value) {
-    return dp(key, rclcpp::ParameterValue(value)).as_double();
-  };
-  const auto flag = [&](const std::string & key, bool value) {
-    return dp(key, rclcpp::ParameterValue(value)).as_bool();
+  // Each parameter is named once, with its default.
+  const auto param = [&](const std::string & key, const auto & value) {
+    return declare_and_get_parameter(node, name_ + "." + key, value);
   };
 
   // The feeder's topics, relative so they take the robot_id namespace.
-  image_topic_ = text("image_topic", "image_raw/compressed");
-  camera_info_topic_ = text("camera_info_topic", "camera_info");
+  image_topic_ = param("image_topic", std::string("image_raw/compressed"));
+  camera_info_topic_ = param("camera_info_topic", std::string("camera_info"));
   // No frame (or no camera_info) this long after activate(), or since the
-  // last frame: SENSOR_UNAVAILABLE. The feeder publishes at 30 Hz.
-  frame_timeout_ = number("frame_timeout", 1.0);
+  // last frame: SENSOR_UNAVAILABLE. The feeder publishes at 10 Hz.
+  frame_timeout_ = param("frame_timeout", 1.0);
   // cornerSubPix's half window [px]. The charger's tuning (2026-10-08, A4
   // print and 3D board at ~1 m): OpenCV's default 5 reached across the
   // print's white rim onto the dark edge beyond it (Rz sd 7.7 deg on the 3D
   // board); 2 gave corner sd <= 0.09 px and Rz sd 0.27 deg; 3 and 1 were
   // worse. Not checked at the dock distance (0.3 m).
-  corner_refine_win_px_ = integer("corner_refine_win_px", 2);
+  corner_refine_win_px_ = param("corner_refine_win_px", 2);
   if (corner_refine_win_px_ < 1) {
     throw std::invalid_argument(name_ + ".corner_refine_win_px must be >= 1");
   }
@@ -140,9 +127,9 @@ void ArucoDetector::initialize(
   // ~33 px at the dock's final pose, where OpenCV's 3-23 px lost the marker
   // from a ~205 px side (g23_119, 2026-12-21 bag: 324 of 414 frames found,
   // 413 with 3-53 px, at 9.8 ms against 6.9 ms on a whole frame).
-  adaptive_thresh_win_min_px_ = integer("adaptive_thresh_win_min_px", 3);
-  adaptive_thresh_win_max_px_ = integer("adaptive_thresh_win_max_px", 53);
-  adaptive_thresh_win_step_px_ = integer("adaptive_thresh_win_step_px", 10);
+  adaptive_thresh_win_min_px_ = param("adaptive_thresh_win_min_px", 3);
+  adaptive_thresh_win_max_px_ = param("adaptive_thresh_win_max_px", 53);
+  adaptive_thresh_win_step_px_ = param("adaptive_thresh_win_step_px", 10);
   // The only check of the windows: here rather than in detectMarkers, which would throw out of
   // every frame at the dock.
   const std::string window_error = aruco::validateThresholdWindow(
@@ -154,30 +141,30 @@ void ArucoDetector::initialize(
   // bounding box grown by roi_margin x its larger side on every edge, at least
   // roi_min_size_px on each axis. The margin keeps the print's quiet zone in
   // the crop, which the adaptive threshold needs, and covers a frame's motion.
-  roi_enabled_ = flag("roi_enabled", true);
-  roi_margin_ = number("roi_margin", 0.75);
-  roi_min_size_px_ = integer("roi_min_size_px", 160);
+  roi_enabled_ = param("roi_enabled", true);
+  roi_margin_ = param("roi_margin", 0.75);
+  roi_min_size_px_ = param("roi_min_size_px", 160);
   // The solution choice and the gate (solution_selector.hpp has the why), with
   // SelectorParams' defaults. Angles are degrees in the params file.
   const aruco::SelectorParams d;
   const auto angle = [&](const std::string & key, double rad) {
-    return number(key, rad / kDegToRad) * kDegToRad;
+    return param(key, rad / kDegToRad) * kDegToRad;
   };
   auto & s = selector_params_;
   s.max_rz_rad = angle("max_rz_deg", d.max_rz_rad);
   s.max_tilt_rad = angle("max_tilt_deg", d.max_tilt_rad);
-  s.decisive_ratio = number("decisive_ratio", d.decisive_ratio);
-  s.decisive_margin_px = number("decisive_margin_px", d.decisive_margin_px);
-  s.refine_lm = flag("refine_lm", d.refine_lm);
-  s.refine_max_x_m = number("refine_max_x_m", d.refine_max_x_m);
-  s.refine_exit_x_m = std::max(s.refine_max_x_m, number("refine_exit_x_m", d.refine_exit_x_m));
+  s.decisive_ratio = param("decisive_ratio", d.decisive_ratio);
+  s.decisive_margin_px = param("decisive_margin_px", d.decisive_margin_px);
+  s.refine_lm = param("refine_lm", d.refine_lm);
+  s.refine_max_x_m = param("refine_max_x_m", d.refine_max_x_m);
+  s.refine_exit_x_m = std::max(s.refine_max_x_m, param("refine_exit_x_m", d.refine_exit_x_m));
   s.merge_rz_rad = angle("merge_rz_deg", d.merge_rz_rad);
-  s.merge_y_m = number("merge_y_m", d.merge_y_m);
-  s.hint_hold_sec = number("hint_hold_sec", d.hint_hold_sec);
-  s.gate_y_m = number("gate_y_m", d.gate_y_m);
+  s.merge_y_m = param("merge_y_m", d.merge_y_m);
+  s.hint_hold_sec = param("hint_hold_sec", d.hint_hold_sec);
+  s.gate_y_m = param("gate_y_m", d.gate_y_m);
   s.gate_rz_rad = angle("gate_rz_deg", d.gate_rz_rad);
-  s.gate_relock = integer("gate_relock", d.gate_relock);
-  s.gate_reset_sec = number("gate_reset_sec", d.gate_reset_sec);
+  s.gate_relock = param("gate_relock", d.gate_relock);
+  s.gate_reset_sec = param("gate_reset_sec", d.gate_reset_sec);
 
   // Its own group, so a frame being decoded and searched never holds up the
   // server's DetectLandmark answer (landmark_detector.hpp, Threading).
@@ -186,15 +173,16 @@ void ArucoDetector::initialize(
   // The camera's exposure while active; the policy's own parameters are
   // declared with it (declareExposurePolicyParameters), none of them
   // measured on the camera yet.
-  const bool exposure_enabled = flag("exposure.enabled", true);
+  const bool exposure_enabled = param("exposure.enabled", true);
   // The feeder's node name, relative so it takes the robot_id namespace.
-  const std::string feeder_node = text("exposure.feeder_node", "syncai_camera_feeder");
+  const std::string feeder_node =
+    param("exposure.feeder_node", std::string("syncai_camera_feeder"));
   // A parameter set on the same host answers in milliseconds; a second
   // without an answer is a feeder that is gone.
-  const double set_timeout = number("exposure.set_timeout", 1.0);
+  const double set_timeout = param("exposure.set_timeout", 1.0);
   const camera_exposure::RegionParams r;
-  region_params_.scale = number("exposure.region_scale", r.scale);
-  region_params_.saturated_level = integer("exposure.saturated_level", r.saturated_level);
+  region_params_.scale = param("exposure.region_scale", r.scale);
+  region_params_.saturated_level = param("exposure.saturated_level", r.saturated_level);
   if (!(region_params_.scale > 0.0)) {
     throw std::invalid_argument(name_ + ".exposure.region_scale must be > 0");
   }
@@ -249,21 +237,19 @@ void ArucoDetector::addLandmark(const std::string & landmark_id)
   if (!node) {
     throw std::runtime_error("ArucoDetector::addLandmark before initialize");
   }
-  const auto dp = [&](const std::string & key, const rclcpp::ParameterValue & value) {
-    declare_parameter_if_not_declared(node, landmark_id + "." + key, value);
-    return node->get_parameter(landmark_id + "." + key);
+  const auto param = [&](const std::string & key, const auto & value) {
+    return declare_and_get_parameter(node, landmark_id + "." + key, value);
   };
   // The landmark's own: a second print of another size or dictionary is
   // another registry entry, never a change of a detector-wide value.
-  const std::string dictionary_name =
-    dp("dictionary", rclcpp::ParameterValue(std::string("DICT_6X6_250"))).as_string();
-  const int marker_id = static_cast<int>(dp("marker_id", rclcpp::ParameterValue(-1)).as_int());
+  const std::string dictionary_name = param("dictionary", std::string("DICT_6X6_250"));
+  const int marker_id = param("marker_id", -1);
   // The printed side [m], black border to black border. X and Y scale
   // linearly with it, so a wrong value is a wrong distance with no error.
-  const double marker_size = dp("marker_size", rclcpp::ParameterValue(0.0)).as_double();
+  const double marker_size = param("marker_size", 0.0);
   // A print in negative (white code on black; a backlit film, charger
   // 2026-10-13): cv::aruco then also tries every candidate inverted.
-  const bool inverted = dp("marker_inverted", rclcpp::ParameterValue(false)).as_bool();
+  const bool inverted = param("marker_inverted", false);
 
   const auto dictionary = dictionaryFromName(dictionary_name);
   if (!dictionary) {
@@ -355,7 +341,7 @@ void ArucoDetector::activate()
     camera_info_topic_, rclcpp::QoS(1).reliable().transient_local(),
     [this](const sensor_msgs::msg::CameraInfo::ConstSharedPtr msg) { onCameraInfo(msg); }, options);
   // The feeder publishes best effort; a reliable subscription would not match.
-  // Depth 1, not SensorDataQoS's 5: a frame that takes longer than the 30 Hz
+  // Depth 1, not SensorDataQoS's 5: a frame that takes longer than the feeder's
   // period (a whole-frame search on the Jetson) would otherwise leave a queue
   // of older frames, each sighting built from one several periods late -- past
   // max_age with the marker in view, or a pose lagging the robot. Only the
@@ -569,23 +555,11 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
   // time writes a landmark's state, so nothing else changes it between the
   // copy and the commit except activate() / deactivate(), which the
   // generation and active_ checks at the commit catch.
-  struct LandmarkWork
-  {
-    const std::string * id;
-    int marker_id;
-    double marker_size_m;
-    aruco::SolutionSelector selector;
-    uint16_t consecutive;
-    std::optional<aruco::Choice> choice;
-    std::optional<cv::Rect> box;
-    std::optional<Sighting> sighting;  // set only when this frame gives one
-    std::string miss;                  // why not, when it gives none
-  };
   struct Work
   {
     const Group * group;
     std::optional<cv::Rect> roi;
-    std::vector<LandmarkWork> landmarks;
+    std::map<std::string, Landmark> landmarks;
   };
   std::vector<Work> work;
   aruco::CameraModel model;
@@ -619,10 +593,7 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
       (void)key;
       Work w{&group, groupRoi(group, gray.size()), {}};
       for (const auto & id : group.landmarks) {
-        const Landmark & landmark = landmarks_.at(id);
-        w.landmarks.push_back(
-          {&id, landmark.marker_id, landmark.marker_size_m, landmark.selector, landmark.consecutive,
-           landmark.choice, landmark.last_box, std::nullopt, std::string()});
+        w.landmarks.emplace(id, landmarks_.at(id));
       }
       work.push_back(std::move(w));
     }
@@ -639,18 +610,19 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
     bool all_found = false;
     if (w.roi) {
       detectIn(gray, *w.roi, w.group->dictionary, w.group->parameters, group_corners, group_ids);
-      all_found = std::all_of(w.landmarks.begin(), w.landmarks.end(), [&](const LandmarkWork & l) {
-        return aruco::pickMarker(group_ids, group_corners, l.marker_id) >= 0;
+      all_found = std::all_of(w.landmarks.begin(), w.landmarks.end(), [&](const auto & l) {
+        return aruco::pickMarker(group_ids, group_corners, l.second.marker_id) >= 0;
       });
     }
     if (!all_found) {
       detectIn(gray, whole, w.group->dictionary, w.group->parameters, group_corners, group_ids);
     }
 
-    for (auto & landmark : w.landmarks) {
+    for (auto & [id, landmark] : w.landmarks) {
+      landmark.miss.clear();
       const int index = aruco::pickMarker(group_ids, group_corners, landmark.marker_id);
       if (index < 0) {
-        landmark.box.reset();
+        landmark.last_box.reset();
         landmark.consecutive = 0;
         landmark.selector.miss(t_sec);
         landmark.miss = "marker id " + std::to_string(landmark.marker_id) +
@@ -659,7 +631,7 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
         continue;
       }
       const auto & found = group_corners[static_cast<std::size_t>(index)];
-      landmark.box = cv::boundingRect(found);
+      landmark.last_box = cv::boundingRect(found);
       if (exposure_client_) {
         if (const auto b = camera_exposure::measureRegion(gray, found, region_params_)) {
           region = region ? camera_exposure::brighter(*region, *b) : *b;
@@ -671,12 +643,12 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
       const auto selection = landmark.selector.select(
         t_sec, candidates,
         [&](const aruco::MarkerPose & p) { return aruco::refine(p, corners, size, model.k); });
-      // A change only: at 30 Hz every frame's choice would bury the log. Throttled, since
+      // A change only: every frame's choice would bury the log. Throttled, since
       // an undecided marker can flip between decisive and hint frame to frame.
       if (selection && selection->choice != landmark.choice) {
         RCLCPP_INFO_THROTTLE(
           logger_, *clock_, 1000, "[ArucoDetector][%s] %s: solution chosen by %s, was %s", __func__,
-          landmark.id->c_str(), choiceName(selection->choice),
+          id.c_str(), choiceName(selection->choice),
           landmark.choice ? choiceName(*landmark.choice) : "none since activation");
         landmark.choice = selection->choice;
       }
@@ -700,17 +672,14 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
       tf2::Matrix3x3(
         r(0, 0), r(0, 1), r(0, 2), r(1, 0), r(1, 1), r(1, 2), r(2, 0), r(2, 1), r(2, 2))
         .getRotation(q);
-      sighting.pose.pose.orientation.x = q.x();
-      sighting.pose.pose.orientation.y = q.y();
-      sighting.pose.pose.orientation.z = q.z();
-      sighting.pose.pose.orientation.w = q.w();
+      sighting.pose.pose.orientation = tf2::toMsg(q);
       if (landmark.consecutive < std::numeric_limits<uint16_t>::max()) {
         ++landmark.consecutive;
       }
       sighting.consecutive = landmark.consecutive;
       sighting.ambiguous = selection->ambiguous;
       sighting.reprojection_error_px = selection->pose.reprojection_error_px;
-      landmark.sighting = std::move(sighting);
+      landmark.latest = std::move(sighting);
     }
   }
 
@@ -719,16 +688,8 @@ void ArucoDetector::processImage(const sensor_msgs::msg::CompressedImage::ConstS
     return;  // deactivated, or re-activated for possibly another dock, meanwhile
   }
   for (auto & w : work) {
-    for (auto & l : w.landmarks) {
-      Landmark & landmark = landmarks_.at(*l.id);
-      landmark.selector = std::move(l.selector);
-      landmark.consecutive = l.consecutive;
-      landmark.choice = l.choice;
-      landmark.last_box = l.box;
-      landmark.miss = std::move(l.miss);
-      if (l.sighting) {
-        landmark.latest = std::move(l.sighting);
-      }
+    for (auto & [id, landmark] : w.landmarks) {
+      landmarks_.at(id) = std::move(landmark);
     }
   }
   // Under the lock, the write to the feeder included (it does not block):

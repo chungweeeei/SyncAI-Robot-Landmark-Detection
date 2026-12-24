@@ -200,7 +200,7 @@ TEST(ExposurePolicy, ItConvergesOnMarkersFromDimToSunlit)
         ++frames;
       }
       ASSERT_EQ(policy.state(), State::LOCKED) << "level " << level << " latency " << latency;
-      // Ten seconds at 30 Hz is the worst a caller should wait; most take a few steps.
+      // Three hundred frames are the worst a caller should wait; most take a few steps.
       EXPECT_LT(frames, 300);
       // Locked on what the camera shows, not on a frame from before the change.
       EXPECT_EQ(camera.shownUs(), policy.exposureUs()) << "level " << level;

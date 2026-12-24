@@ -32,9 +32,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-format
       - run: |
-          # -r: no C++ files yet must not run clang-format on stdin
-          find include src test -name '*.hpp' -o -name '*.h' -o -name '*.cpp' \
-            | xargs -r clang-format --dry-run --Werror
+          git ls-files '*.hpp' '*.cpp' | xargs clang-format --dry-run --Werror
 
   check:
     name: colcon build / test

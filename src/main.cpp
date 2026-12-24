@@ -13,7 +13,7 @@ int main(int argc, char ** argv)
   node->configure();
 
   // Multi-threaded: a detector decodes and searches frames on its own
-  // callback group while the service answers on the server's, so a 30 Hz
+  // callback group while the service answers on the server's, so the
   // image stream never delays a DetectLandmark answer.
   rclcpp::executors::MultiThreadedExecutor executor;
   executor.add_node(node);

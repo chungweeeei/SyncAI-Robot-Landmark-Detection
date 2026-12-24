@@ -71,7 +71,7 @@ struct ExposureParams
   // pipeline, when the new value reached the sensor. Unmeasured.
   int settle_frames{3};
   // Frames without the landmark, after settling, before the next rung. With
-  // settle_frames, one sweep of the five rungs is 40 frames, 1.3 s at 30 Hz.
+  // settle_frames, one sweep of the five rungs is 40 frames, 4 s at the feeder's 10 Hz.
   int miss_frames{5};
   // LOCKED: frames without the landmark before searching again. Longer than
   // miss_frames: a held exposure that read the marker a moment ago is more
