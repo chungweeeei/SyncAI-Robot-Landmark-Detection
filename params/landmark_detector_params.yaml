@@ -75,7 +75,8 @@
         min_us: 100
         max_us: 16600
         # Frames ignored after each change, then frames without the marker
-        # before the next rung: one sweep of the ladder is 40 frames, 1.3 s.
+        # before the next rung: one sweep of the ladder is 40 frames, 4 s at the
+        # feeder's 10 Hz.
         settle_frames: 3
         miss_frames: 5
         # Locked: this many frames without the marker before searching again.
